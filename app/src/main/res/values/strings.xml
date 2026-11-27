@@ -2,5 +2,5 @@
     <string name="app_name">Depth Widget</string>
     <string name="widget_name_medium">Depth Фото (2×2 / Свободный)</string>
     <string name="widget_name_small">Depth Фото (1×1 Иконка)</string>
-    <string name="widget_description">Фотовиджет с эффектом глубины, 3D-стеклом и объёмной тенью</string>
+    <string name="widget_description">Фотовиджет с эффектом глубины, Liquid Glass, 3D-гранью и формами</string>
 </resources>

@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.*
 import com.depthwidget.studio.data.WidgetConfig
 import com.depthwidget.studio.data.WidgetRepository
 import com.depthwidget.studio.ui.editor.WidgetEditorScreen
@@ -17,72 +18,80 @@ import com.depthwidget.studio.widget.DepthWidgetSmallProvider
 
 class MainActivity : ComponentActivity() {
 
-    private var configuringWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var launchedForWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        configuringWidgetId = intent?.extras?.getInt(
+        launchedForWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
         val repo = WidgetRepository(this)
-        val initialConfig = if (configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            repo.loadConfig(configuringWidgetId)
-        } else {
-            repo.loadConfig(0)
+        val appWidgetManager = AppWidgetManager.getInstance(this)
+        val mediumProvider = ComponentName(this, DepthWidgetProvider::class.java)
+        val smallProvider = ComponentName(this, DepthWidgetSmallProvider::class.java)
+
+        val allExistingIds = (
+            appWidgetManager.getAppWidgetIds(mediumProvider).toList() +
+            appWidgetManager.getAppWidgetIds(smallProvider).toList()
+        ).distinct()
+
+        val initialSelectedId = when {
+            launchedForWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID -> launchedForWidgetId
+            allExistingIds.isNotEmpty() -> allExistingIds.first()
+            else -> AppWidgetManager.INVALID_APPWIDGET_ID
         }
 
         setContent {
             DepthWidgetTheme {
+                var selectedId by remember { mutableIntStateOf(initialSelectedId) }
+                val currentConfig = remember(selectedId) {
+                    if (selectedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                        repo.loadConfig(selectedId)
+                    } else {
+                        repo.loadConfig(0)
+                    }
+                }
+
                 WidgetEditorScreen(
-                    initialConfig = initialConfig,
+                    selectedWidgetId = selectedId,
+                    existingWidgetIds = allExistingIds,
+                    onSelectWidgetId = { selectedId = it },
+                    initialConfig = currentConfig,
                     repo = repo,
                     onDone = { savedConfig ->
-                        applyWidget(repo, savedConfig)
+                        applyWidget(repo, selectedId, savedConfig)
                     }
                 )
             }
         }
     }
 
-    private fun applyWidget(repo: WidgetRepository, config: WidgetConfig) {
+    private fun applyWidget(repo: WidgetRepository, targetWidgetId: Int, config: WidgetConfig) {
         val appWidgetManager = AppWidgetManager.getInstance(this)
+        val mediumProvider = ComponentName(this, DepthWidgetProvider::class.java)
+        val smallProvider = ComponentName(this, DepthWidgetSmallProvider::class.java)
 
-        if (configuringWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            repo.saveConfig(configuringWidgetId, config)
-            DepthWidgetProvider.updateWidget(this, appWidgetManager, configuringWidgetId)
-            val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, configuringWidgetId)
-            setResult(RESULT_OK, result)
+        if (targetWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            repo.saveConfig(targetWidgetId, config)
+            DepthWidgetProvider.updateWidget(this, appWidgetManager, targetWidgetId)
+            if (launchedForWidgetId == targetWidgetId) {
+                val result = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, targetWidgetId)
+                setResult(RESULT_OK, result)
+            } else {
+                Toast.makeText(this, "Виджет #$targetWidgetId обновлён!", Toast.LENGTH_SHORT).show()
+            }
             finish()
             return
         }
 
+        // Режим «+ Новый»: сохраняем шаблон и предлагаем закрепить новый виджет
         repo.saveConfig(0, config)
-
-        val mediumProvider = ComponentName(this, DepthWidgetProvider::class.java)
-        val smallProvider = ComponentName(this, DepthWidgetSmallProvider::class.java)
-
-        val allIds = (
-            appWidgetManager.getAppWidgetIds(mediumProvider).toList() +
-            appWidgetManager.getAppWidgetIds(smallProvider).toList()
-        )
-
-        if (allIds.isNotEmpty()) {
-            allIds.forEach { id ->
-                repo.saveConfig(id, config.copy(widgetId = id))
-                DepthWidgetProvider.updateWidget(this, appWidgetManager, id)
-            }
-            Toast.makeText(this, "Виджет обновлён!", Toast.LENGTH_SHORT).show()
-            finish()
-        } else if (appWidgetManager.isRequestPinAppWidgetSupported) {
-            val targetProvider = if (config.gridCols == 1 && config.gridRows == 1) {
-                smallProvider
-            } else {
-                mediumProvider
-            }
+        if (appWidgetManager.isRequestPinAppWidgetSupported) {
+            val targetProvider = if (config.gridCols == 1 && config.gridRows == 1) smallProvider else mediumProvider
             appWidgetManager.requestPinAppWidget(targetProvider, null, null)
         } else {
             Toast.makeText(

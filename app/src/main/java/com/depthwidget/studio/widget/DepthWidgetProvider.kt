@@ -10,9 +10,7 @@ import android.os.Bundle
 import android.widget.RemoteViews
 import com.depthwidget.studio.MainActivity
 import com.depthwidget.studio.R
-import com.depthwidget.studio.data.CornerStyle
-import com.depthwidget.studio.data.WidgetRepository
-import com.depthwidget.studio.data.WidgetTapMode
+import com.depthwidget.studio.data.*
 import com.depthwidget.studio.render.WidgetCompositeRenderer
 import kotlin.math.min
 
@@ -24,7 +22,7 @@ open class DepthWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId)
+            updateWidget(context, appWidgetManager, appWidgetId, animateTransition = false)
         }
     }
 
@@ -35,7 +33,7 @@ open class DepthWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        updateWidget(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId, overrideOptions = newOptions, animateTransition = false)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -58,11 +56,28 @@ open class DepthWidgetProvider : AppWidgetProvider() {
             when (config.tapMode) {
                 WidgetTapMode.NONE -> Unit
                 WidgetTapMode.OPEN_EDITOR -> openEditor(context, widgetId)
+                WidgetTapMode.LAUNCH_APP -> {
+                    val pkgName = config.launchPackageName
+                    val launchIntent = pkgName?.let { context.packageManager.getLaunchIntentForPackage(it) }
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launchIntent)
+                    } else {
+                        openEditor(context, widgetId)
+                    }
+                }
                 WidgetTapMode.NEXT_PHOTO_OR_EDIT -> {
                     if (config.photos.size > 1) {
                         val nextIndex = (config.activePhotoIndex + 1) % config.photos.size
-                        repo.saveConfig(widgetId, config.copy(activePhotoIndex = nextIndex))
-                        updateWidget(context, AppWidgetManager.getInstance(context), widgetId)
+                        val nextSlot = 1 - (config.flipperSlot % 2)
+                        val updated = config.copy(activePhotoIndex = nextIndex, flipperSlot = nextSlot)
+                        repo.saveConfig(widgetId, updated)
+                        updateWidget(
+                            context,
+                            AppWidgetManager.getInstance(context),
+                            widgetId,
+                            animateTransition = updated.transitionAnim != TransitionAnim.NONE
+                        )
                     } else {
                         openEditor(context, widgetId)
                     }
@@ -86,7 +101,8 @@ open class DepthWidgetProvider : AppWidgetProvider() {
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
-            overrideOptions: Bundle? = null
+            overrideOptions: Bundle? = null,
+            animateTransition: Boolean = false
         ) {
             val repo = WidgetRepository(context)
             val config = repo.loadConfig(appWidgetId)
@@ -110,15 +126,13 @@ open class DepthWidgetProvider : AppWidgetProvider() {
 
             val (renderW, renderH) = WidgetCompositeRenderer.computeSafeRenderSize(aspectRatio)
             val pxPerDp = renderW / actualWdp
-            val cornerRadiusPx = if (config.cornerStyle == CornerStyle.PILL) {
-                min(renderW, renderH) / 2f
-            } else {
-                (config.cornerStyle.radiusDp * pxPerDp).coerceAtMost(min(renderW, renderH) / 2f)
-            }
+            val cornerRadiusPx = (config.cornerStyle.radiusDp * pxPerDp).coerceAtMost(min(renderW, renderH) / 2f)
 
             val slot = config.activePhoto
             val bgBmp = repo.loadBitmap(slot?.imagePath)
-            val fgBmp = if (config.depthEffectEnabled) repo.loadBitmap(slot?.cutoutPath) else null
+            val fgBmp = if (config.depthEffectEnabled || config.liquidGlassBgEnabled) {
+                repo.loadBitmap(slot?.cutoutPath)
+            } else null
 
             val composite = WidgetCompositeRenderer.renderComposite(
                 widthPx = renderW,
@@ -130,9 +144,31 @@ open class DepthWidgetProvider : AppWidgetProvider() {
                 fgBitmap = fgBmp
             )
 
-            val views = RemoteViews(context.packageName, R.layout.widget_depth)
-            views.setInt(R.id.widget_root, "setBackgroundResource", cornerMaskRes(config.cornerStyle))
-            views.setImageViewBitmap(R.id.widget_composite_image, composite)
+            val useFlipper = config.photos.size > 1 && config.transitionAnim != TransitionAnim.NONE
+            val layoutRes = if (useFlipper) {
+                when (config.transitionAnim) {
+                    TransitionAnim.FADE -> R.layout.widget_depth_fade
+                    TransitionAnim.SLIDE_HORIZONTAL -> R.layout.widget_depth_slide_h
+                    TransitionAnim.SLIDE_VERTICAL -> R.layout.widget_depth_slide_v
+                    TransitionAnim.NONE -> R.layout.widget_depth
+                }
+            } else {
+                R.layout.widget_depth
+            }
+
+            val views = RemoteViews(context.packageName, layoutRes)
+
+            if (useFlipper) {
+                val targetImgId = if (config.flipperSlot % 2 == 0) R.id.widget_img_0 else R.id.widget_img_1
+                views.setImageViewBitmap(targetImgId, composite)
+                if (animateTransition) {
+                    views.showNext(R.id.widget_flipper)
+                } else {
+                    views.setDisplayedChild(R.id.widget_flipper, config.flipperSlot % 2)
+                }
+            } else {
+                views.setImageViewBitmap(R.id.widget_composite_image, composite)
+            }
 
             val tapIntent = Intent(context, DepthWidgetProvider::class.java).apply {
                 action = ACTION_WIDGET_TAP
@@ -147,13 +183,6 @@ open class DepthWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_root, pendingTap)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
-        }
-
-        private fun cornerMaskRes(style: CornerStyle): Int = when (style) {
-            CornerStyle.SOFT -> R.drawable.widget_mask_r14
-            CornerStyle.STANDARD -> R.drawable.widget_mask_r22
-            CornerStyle.ROUNDED -> R.drawable.widget_mask_r32
-            CornerStyle.PILL -> R.drawable.widget_mask_r99
         }
     }
 }

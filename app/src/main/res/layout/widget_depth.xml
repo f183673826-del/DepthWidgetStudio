@@ -3,14 +3,13 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_mask_r22"
-    android:clipToOutline="true">
+    android:background="@android:color/transparent">
 
     <ImageView
         android:id="@+id/widget_composite_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="Depth Widget"
-        android:scaleType="centerCrop" />
+        android:scaleType="fitCenter" />
 
 </FrameLayout>

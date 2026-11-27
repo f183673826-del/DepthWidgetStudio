@@ -3,6 +3,7 @@ package com.depthwidget.studio.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -31,6 +32,16 @@ class WidgetRepository(private val context: Context) {
         }.getOrElse { WidgetConfig(widgetId = widgetId) }
     }
 
+    fun saveCustomPreset(config: WidgetConfig) {
+        val encoded = json.encodeToString(config)
+        prefs.edit().putString("user_custom_preset", encoded).apply()
+    }
+
+    fun loadCustomPreset(): WidgetConfig? {
+        val raw = prefs.getString("user_custom_preset", null) ?: return null
+        return runCatching { json.decodeFromString<WidgetConfig>(raw) }.getOrNull()
+    }
+
     fun deleteConfig(widgetId: Int) {
         prefs.edit().remove("widget_$widgetId").apply()
     }
@@ -49,5 +60,19 @@ class WidgetRepository(private val context: Context) {
         val file = File(path)
         if (!file.exists()) return null
         return BitmapFactory.decodeFile(file.absolutePath)
+    }
+
+    fun importFont(uri: Uri, displayName: String): String? {
+        return runCatching {
+            val dir = File(context.filesDir, "fonts").apply { mkdirs() }
+            val safeName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val target = File(dir, safeName)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (target.exists() && target.length() > 0) target.absolutePath else null
+        }.getOrNull()
     }
 }

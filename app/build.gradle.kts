@@ -13,8 +13,8 @@ android {
         applicationId = "com.depthwidget.studio"
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 4
+        versionName = "2.2.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -64,7 +64,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.10.1")
 
-    // ML Kit Subject Segmentation (локальное вырезание объекта на устройстве)
+    // ML Kit Subject Segmentation
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 
     // Сериализация настроек и корутины

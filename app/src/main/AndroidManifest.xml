@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -22,7 +29,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Универсальный виджет (по умолчанию 2x2, тянется от 1x1 до 4x4+) -->
         <receiver
             android:name=".widget.DepthWidgetProvider"
             android:exported="true"
@@ -36,7 +42,6 @@
                 android:resource="@xml/depth_widget_info" />
         </receiver>
 
-        <!-- Компактный виджет-иконка (стартует 1x1, тоже тянется до 4x4+) -->
         <receiver
             android:name=".widget.DepthWidgetSmallProvider"
             android:exported="true"
