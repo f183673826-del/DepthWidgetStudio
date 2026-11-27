@@ -10,37 +10,33 @@ import java.io.FileOutputStream
 
 class WidgetRepository(private val context: Context) {
 
-    private val prefs = context.getSharedPreferences("depth_widget_configs", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("depth_widget_v2", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     fun saveConfig(widgetId: Int, config: WidgetConfig) {
         val updated = config.copy(widgetId = widgetId)
-        prefs.edit().putString("widget_$widgetId", json.encodeToString(updated)).apply()
-        // Также сохраняем как дефолтный шаблон для новых виджетов
-        prefs.edit().putString("default_config", json.encodeToString(updated)).apply()
+        val encoded = json.encodeToString(updated)
+        prefs.edit()
+            .putString("widget_$widgetId", encoded)
+            .putString("last_config", encoded)
+            .apply()
     }
 
     fun loadConfig(widgetId: Int): WidgetConfig {
         val raw = prefs.getString("widget_$widgetId", null)
-            ?: prefs.getString("default_config", null)
+            ?: prefs.getString("last_config", null)
             ?: return WidgetConfig(widgetId = widgetId)
-        return runCatching { json.decodeFromString<WidgetConfig>(raw).copy(widgetId = widgetId) }
-            .getOrElse { WidgetConfig(widgetId = widgetId) }
+        return runCatching {
+            json.decodeFromString<WidgetConfig>(raw).copy(widgetId = widgetId)
+        }.getOrElse { WidgetConfig(widgetId = widgetId) }
     }
 
     fun deleteConfig(widgetId: Int) {
         prefs.edit().remove("widget_$widgetId").apply()
-        getWidgetDir(widgetId).deleteRecursively()
     }
 
-    fun getAllWidgetIds(): List<Int> {
-        return prefs.all.keys
-            .filter { it.startsWith("widget_") }
-            .mapNotNull { it.removePrefix("widget_").toIntOrNull() }
-    }
-
-    fun saveBitmap(widgetId: Int, fileName: String, bitmap: Bitmap): String {
-        val dir = getWidgetDir(widgetId)
+    fun saveBitmap(fileName: String, bitmap: Bitmap): String {
+        val dir = File(context.filesDir, "media_cache").apply { mkdirs() }
         val file = File(dir, fileName)
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
@@ -48,27 +44,10 @@ class WidgetRepository(private val context: Context) {
         return file.absolutePath
     }
 
-    fun saveAnimationFrames(widgetId: Int, frames: List<Bitmap>): List<String> {
-        val dir = File(getWidgetDir(widgetId), "frames").apply {
-            deleteRecursively()
-            mkdirs()
-        }
-        return frames.mapIndexed { index, bmp ->
-            val file = File(dir, "frame_$index.png")
-            FileOutputStream(file).use { out ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
-            }
-            file.absolutePath
-        }
-    }
-
     fun loadBitmap(path: String?): Bitmap? {
         if (path.isNullOrBlank()) return null
         val file = File(path)
-        return if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
-    }
-
-    private fun getWidgetDir(widgetId: Int): File {
-        return File(context.filesDir, "widgets/w_$widgetId").apply { mkdirs() }
+        if (!file.exists()) return null
+        return BitmapFactory.decodeFile(file.absolutePath)
     }
 }

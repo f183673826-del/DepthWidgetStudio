@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.depthwidget.studio"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.depthwidget.studio"
         minSdk = 31
-        targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "2.1.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -67,7 +67,7 @@ dependencies {
     // ML Kit Subject Segmentation (локальное вырезание объекта на устройстве)
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 
-    // Сериализация настроек виджета
+    // Сериализация настроек и корутины
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
