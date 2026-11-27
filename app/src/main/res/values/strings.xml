@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Depth Widget Studio</string>
+    <string name="widget_name">Depth 3D Widget</string>
+    <string name="widget_description">Интерактивный виджет с эффектом глубины, 3D-параллаксом и анимацией</string>
+</resources>
